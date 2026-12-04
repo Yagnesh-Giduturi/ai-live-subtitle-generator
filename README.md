@@ -82,6 +82,20 @@ Open the exact Local URL printed in the frontend terminal (normally `http://127.
 
 For a remote backend, set `VITE_WS_URL=wss://your-host/ws/audio` in `frontend/.env.local` before starting Vite and set the backend `ALLOWED_ORIGINS` to the exact frontend origin. Camera and microphone access on deployed sites generally requires HTTPS. Do not expose the development server directly to the public internet.
 
+## Deploy the live dashboard to Vercel
+
+The React dashboard and FastAPI WebSocket backend use separate Vercel projects linked to this GitHub repository. This keeps the Vite static site and the Python function on their supported build roots.
+
+1. Create a Vercel project for this repository with the root directory set to `backend`. Use the Python runtime (Python 3.12 or later). Set these Production and Preview environment variables:
+   - `WHISPER_MODEL=base` (a smaller model than the local default to reduce serverless cold-start and memory costs)
+   - `WHISPER_DEVICE=cpu`
+   - `WHISPER_COMPUTE_TYPE=int8`
+   - `ALLOWED_ORIGINS=https://<your-frontend-domain>`
+2. Create a second Vercel project for the same repository with the root directory set to `frontend`. Add `VITE_WS_URL=wss://<your-backend-domain>/ws/audio` to Production and Preview, then deploy the `main` branch.
+3. Open the frontend's HTTPS deployment, allow camera and microphone access, and start the camera and captions separately.
+
+The backend project serves `/health` and `/ws/audio`. Vercel closes WebSocket connections when a function reaches its configured duration; the dashboard reconnects with bounded buffering, so a reconnect can briefly interrupt caption delivery. Vercel model instances are ephemeral, so the first connection after a cold start downloads and loads the configured model again. The Streamlit upload/recording interface remains a local app; the Vercel deployment hosts the React live dashboard and its FastAPI backend.
+
 ## Configuration
 
 Copy `backend/.env.example` to `backend/.env`. Main settings:
@@ -129,7 +143,7 @@ Do not use real participants' recordings for an accuracy report without consent 
 
 ```powershell
 cd backend
-python -m pip install -r requirements.txt
+python -m pip install -r requirements-dev.txt
 python -m pytest -q
 python -m unittest discover -s tests -v
 ```
@@ -159,7 +173,7 @@ Automated checks cover PCM decoding/resampling, VAD gating, bounded inference ca
 The Streamlit app records a short microphone clip or accepts an audio upload, then produces an English transcript with TXT and SRT downloads. It transcribes after recording or upload; use the React dashboard for continuous live captions.
 
 Run these commands from PowerShell at the project root after initial setup:
-    .\backend\.venv\Scripts\python.exe -m pip install -r .\backend\requirements.txt
+    .\backend\.venv\Scripts\python.exe -m pip install -r .\backend\requirements-dev.txt
     .\backend\.venv\Scripts\python.exe -m streamlit run .\streamlit_app.py
 
 The app loads its own Whisper model. On memory-limited machines, stop the FastAPI backend while using the Streamlit interface to avoid loading the model twice. Audio is held in memory and a temporary file while transcription runs; the temporary file is deleted afterward.
