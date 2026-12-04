@@ -163,4 +163,3 @@ Run these commands from PowerShell at the project root after initial setup:
     .\backend\.venv\Scripts\python.exe -m streamlit run .\streamlit_app.py
 
 The app loads its own Whisper model. On memory-limited machines, stop the FastAPI backend while using the Streamlit interface to avoid loading the model twice. Audio is held in memory and a temporary file while transcription runs; the temporary file is deleted afterward.
-
