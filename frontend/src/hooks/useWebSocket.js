@@ -7,11 +7,12 @@ const MAX_BUFFERED_BYTES = 1024 * 1024
 export function useWebSocket(onEvent) {
   const callback = useRef(onEvent)
   const socket = useRef(null), wanted = useRef(false), retryTimer = useRef(null)
-  const retryCount = useRef(0), queue = useRef([]), waiters = useRef([])
+  const retryCount = useRef(0), queue = useRef([]), waiters = useRef([]), connectTimer = useRef(null)
   const [state, setState] = useState('disconnected')
   callback.current = onEvent
 
   const settleWaiters = useCallback((error, ws) => {
+    clearTimeout(connectTimer.current)
     const pending = waiters.current.splice(0)
     pending.forEach(({ resolve, reject }) => error ? reject(error) : resolve(ws))
   }, [])
@@ -27,8 +28,10 @@ export function useWebSocket(onEvent) {
     if (!wanted.current) return
     if (socket.current?.readyState === WebSocket.OPEN || socket.current?.readyState === WebSocket.CONNECTING) return
     setState('connecting')
+    let ready = false
     const ws = connectAudioSocket(event => {
       if (event.type === 'ready') {
+        ready = true
         retryCount.current = 0
         setState('connected')
         flush(ws)
@@ -46,6 +49,7 @@ export function useWebSocket(onEvent) {
     ws.onclose = () => {
       if (socket.current === ws) socket.current = null
       setState('disconnected')
+      if (!ready) settleWaiters(new Error(`Unable to connect to ${ws.url}.`))
       if (!wanted.current) return
       const delay = Math.min(10000, 500 * (2 ** Math.min(retryCount.current++, 5)))
       retryTimer.current = setTimeout(openSocket, delay)
@@ -63,9 +67,14 @@ export function useWebSocket(onEvent) {
     wanted.current = true
     if (socket.current?.readyState === WebSocket.OPEN) return Promise.resolve(socket.current)
     const promise = new Promise((resolve, reject) => waiters.current.push({ resolve, reject }))
+    clearTimeout(connectTimer.current)
+    connectTimer.current = setTimeout(() => {
+      settleWaiters(new Error('The transcription server did not become ready in time.'))
+      socket.current?.close()
+    }, 12000)
     openSocket()
     return promise
-  }, [openSocket])
+  }, [openSocket, settleWaiters])
 
   const send = useCallback(message => {
     const ws = socket.current

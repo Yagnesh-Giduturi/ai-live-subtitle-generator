@@ -1,5 +1,6 @@
 from contextlib import asynccontextmanager
 import logging
+import os
 
 from fastapi import FastAPI, WebSocket
 from fastapi.middleware.cors import CORSMiddleware
@@ -18,13 +19,16 @@ transcription_manager = TranscriptionManager(recognizer.executor, settings.max_p
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    try:
+    # Serverless health probes must not download model weights. Keep local dev
+    # startup behavior unchanged, and initialize Whisper only for a WS session
+    # when running on Vercel.
+    if os.getenv("VERCEL") != "1":
         recognizer.load()
-    except Exception:
-        logging.exception("Unable to load Faster-Whisper model; check model name, device and available memory")
-        raise
-    yield
-    recognizer.close()
+    try:
+        yield
+    finally:
+        if os.getenv("VERCEL") != "1":
+            recognizer.close()
 
 
 app = FastAPI(title=settings.app_name, lifespan=lifespan)
@@ -35,5 +39,13 @@ app.include_router(router)
 
 @app.websocket("/ws/audio")
 async def audio_socket(websocket: WebSocket):
-    await serve_audio(websocket, settings, recognizer, transcription_manager)
+    await websocket.accept()
+    try:
+        if recognizer.model is None:
+            recognizer.load()
+    except Exception:
+        logging.exception("Unable to load Faster-Whisper model; check model access, cache directory, device and available memory")
+        await websocket.close(code=1013, reason="Speech model is unavailable")
+        return
+    await serve_audio(websocket, settings, recognizer, transcription_manager, accepted=True)
 

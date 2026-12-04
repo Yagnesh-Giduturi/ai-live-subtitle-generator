@@ -18,8 +18,9 @@ HEADER = struct.Struct("!IId")  # sequence, sample rate, audio timeline offset
 
 
 async def serve_audio(websocket: WebSocket, settings: Settings, recognizer: SpeechRecognizer,
-                      manager: TranscriptionManager) -> None:
-    await websocket.accept()
+                      manager: TranscriptionManager, accepted: bool = False) -> None:
+    if not accepted:
+        await websocket.accept()
     rate = settings.sample_rate
     audio = np.empty(0, dtype=np.float32)
     buffer_start = 0.0
