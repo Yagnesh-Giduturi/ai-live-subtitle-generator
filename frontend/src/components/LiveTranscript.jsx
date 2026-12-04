@@ -3,7 +3,9 @@ import { Clock3, Languages, MessageSquareText } from 'lucide-react'
 import { shortTimestamp } from '../utils/subtitleUtils.js'
 export default function LiveTranscript({ segments, partial, language, status, duration, onClear, canClear }) {
   const endRef = useRef(null)
-  useEffect(() => endRef.current?.scrollIntoView?.({ behavior: 'smooth' }), [segments, partial])
+  useEffect(() => {
+    endRef.current?.scrollIntoView?.({ behavior: 'smooth' })
+  }, [segments, partial])
   return <section className="transcript-card">
     <div className="card-heading"><div><span className="eyebrow">LIVE CAPTIONS</span><h2>Transcript</h2></div><span className={`status-tag ${status}`}>{status === 'listening' ? 'Listening' : status === 'paused' ? 'Paused' : status === 'connecting' ? 'Connecting' : 'Ready'}</span></div>
     <div className="transcript-meta"><span><Languages size={14}/>{language || 'Waiting for speech'}</span><span><MessageSquareText size={14}/>{segments.length} finalized</span><span><Clock3 size={14}/>{duration}</span>{onClear && <button className="clear-transcript" disabled={!canClear || !segments.length} onClick={onClear}>Clear</button>}</div>
